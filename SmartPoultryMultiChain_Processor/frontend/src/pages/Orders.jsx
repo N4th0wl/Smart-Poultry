@@ -199,12 +199,35 @@ export default function Orders() {
     const handleConfirm = async (order) => {
         try {
             await apiClient.put(`/orders/retailer-orders/${order.IdOrder}/confirm`)
-            showToast({ title: 'Berhasil', description: `Pesanan Retailer ${order.KodeOrder} dikonfirmasi (Diproses).`, status: 'success' })
+            showToast({ title: 'Berhasil', description: `Pesanan Retailer ${order.KodeOrder} dikonfirmasi (CONFIRMED).`, status: 'success' })
             loadRetailerOrders()
         } catch (err) {
             showToast({ title: 'Gagal', description: 'Gagal mengkonfirmasi pesanan retailer.', status: 'error' })
         }
     }
+
+    const handleProses = async (order) => {
+        try {
+            await apiClient.put(`/orders/retailer-orders/${order.IdOrder}/proses`)
+            showToast({ title: 'Berhasil', description: `Pesanan Retailer ${order.KodeOrder} mulai diproses (DIPROSES).`, status: 'success' })
+            loadRetailerOrders()
+        } catch (err) {
+            showToast({ title: 'Gagal', description: 'Gagal memproses pesanan retailer.', status: 'error' })
+        }
+    }
+
+    const handleTolak = async (order) => {
+        const alasan = prompt("Masukkan alasan penolakan:")
+        if (alasan === null) return; // User cancelled
+        try {
+            await apiClient.put(`/orders/retailer-orders/${order.IdOrder}/tolak`, { alasan })
+            showToast({ title: 'Berhasil', description: `Pesanan Retailer ${order.KodeOrder} ditolak.`, status: 'success' })
+            loadRetailerOrders()
+        } catch (err) {
+            showToast({ title: 'Gagal', description: 'Gagal menolak pesanan retailer.', status: 'error' })
+        }
+    }
+
 
     const openOrderToFarm = (retailerOrder = null) => {
         if (retailerOrder) {
@@ -351,19 +374,28 @@ export default function Orders() {
                                                 </td>
                                                 <td>
                                                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                                        {o.StatusOrder === 'PENDING' && (
-                                                            <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px', background: '#2563eb', borderColor: '#2563eb' }} onClick={() => handleConfirm(o)}>✅ Terima</button>
-                                                        )}
-                                                        {o.StatusOrder === 'DIPROSES' && isStockReady && (
-                                                            <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => handleKirim(o)}>🚚 Kirim Produk</button>
-                                                        )}
-                                                        {o.StatusOrder === 'DIPROSES' && !isStockReady && (
-                                                            <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px', background: '#b45309', borderColor: '#b45309' }} onClick={() => openOrderToFarm(o)}>🏗️ Order ke Peternakan</button>
-                                                        )}
-                                                        {o.StatusOrder !== 'PENDING' && o.StatusOrder !== 'DIPROSES' && (
-                                                            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Sudah diproses</span>
-                                                        )}
-                                                    </div>
+                                                         {o.StatusOrder === 'PENDING' && (
+                                                             <>
+                                                                 <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px', background: '#2563eb', borderColor: '#2563eb' }} onClick={() => handleConfirm(o)}>✅ Terima</button>
+                                                                 <button className="sp-btn danger" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => handleTolak(o)}>❌ Tolak</button>
+                                                             </>
+                                                         )}
+                                                         {o.StatusOrder === 'CONFIRMED' && (
+                                                             <>
+                                                                 <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px', background: '#10b981', borderColor: '#10b981' }} onClick={() => handleProses(o)}>🔄 Proses</button>
+                                                                 <button className="sp-btn danger" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => handleTolak(o)}>❌ Tolak</button>
+                                                             </>
+                                                         )}
+                                                         {o.StatusOrder === 'DIPROSES' && isStockReady && (
+                                                             <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => handleKirim(o)}>🚚 Kirim Produk</button>
+                                                         )}
+                                                         {o.StatusOrder === 'DIPROSES' && !isStockReady && (
+                                                             <button className="sp-btn" style={{ padding: '6px 12px', fontSize: '12px', background: '#b45309', borderColor: '#b45309' }} onClick={() => openOrderToFarm(o)}>🏗️ Order ke Peternakan</button>
+                                                         )}
+                                                         {o.StatusOrder !== 'PENDING' && o.StatusOrder !== 'CONFIRMED' && o.StatusOrder !== 'DIPROSES' && (
+                                                             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Sudah diproses ({o.StatusOrder})</span>
+                                                         )}
+                                                     </div>
                                                 </td>
                                             </tr>
                                         )
@@ -440,26 +472,26 @@ export default function Orders() {
                 )}
                 <form id="order-form" className="sp-formGrid" onSubmit={handleSubmit}>
                     <label className="sp-field"><span className="sp-label">Pilih Peternakan *</span>
-                        <select className="sp-input" value={form.kodePeternakan} onChange={handleChange('kodePeternakan')} required>
+                        <select id="select-peternakan" className="sp-input" value={form.kodePeternakan} onChange={handleChange('kodePeternakan')} required>
                             <option value="">-- Pilih Peternakan --</option>
                             {peternakanList.map(p => (
                                 <option key={p.KodePeternakan} value={p.KodePeternakan}>{p.NamaPeternakan}</option>
                             ))}
                         </select>
                     </label>
-                    <label className="sp-field"><span className="sp-label">Alamat Peternakan</span><input className="sp-input" value={form.alamatPeternakan} onChange={handleChange('alamatPeternakan')} readOnly style={{backgroundColor: '#f1f5f9'}} /></label>
-                    <label className="sp-field"><span className="sp-label">Kontak Peternakan</span><input className="sp-input" value={form.kontakPeternakan} onChange={handleChange('kontakPeternakan')} readOnly style={{backgroundColor: '#f1f5f9'}}/></label>
-                    <label className="sp-field"><span className="sp-label">Jenis Ayam *</span><input className="sp-input" value={form.jenisAyam} onChange={handleChange('jenisAyam')} placeholder="Broiler, Layer, dll" required /></label>
+                    <label className="sp-field"><span className="sp-label">Alamat Peternakan</span><input id="input-alamat-peternakan" className="sp-input" value={form.alamatPeternakan} onChange={handleChange('alamatPeternakan')} readOnly style={{backgroundColor: '#f1f5f9'}} /></label>
+                    <label className="sp-field"><span className="sp-label">Kontak Peternakan</span><input id="input-kontak-peternakan" className="sp-input" value={form.kontakPeternakan} onChange={handleChange('kontakPeternakan')} readOnly style={{backgroundColor: '#f1f5f9'}}/></label>
+                    <label className="sp-field"><span className="sp-label">Jenis Ayam *</span><input id="input-jenis-ayam" className="sp-input" value={form.jenisAyam} onChange={handleChange('jenisAyam')} placeholder="Broiler, Layer, dll" required /></label>
                     <div className="sp-fieldGroup">
-                        <label className="sp-field"><span className="sp-label">Jumlah *</span><input className="sp-input" type="number" min="1" value={form.jumlahPesanan} onChange={handleChange('jumlahPesanan')} required /></label>
+                        <label className="sp-field"><span className="sp-label">Jumlah *</span><input id="input-jumlah-ayam" className="sp-input" type="number" min="1" value={form.jumlahPesanan} onChange={handleChange('jumlahPesanan')} required /></label>
                         <label className="sp-field"><span className="sp-label">Satuan</span>
-                            <select className="sp-input" value={form.satuan} onChange={handleChange('satuan')}><option value="EKOR">Ekor</option><option value="KG">Kg</option></select>
+                            <select id="select-satuan-ayam" className="sp-input" value={form.satuan} onChange={handleChange('satuan')}><option value="EKOR">Ekor</option><option value="KG">Kg</option></select>
                         </label>
                     </div>
-                    <label className="sp-field"><span className="sp-label">Tanggal Order *</span><input className="sp-input" type="date" value={form.tanggalOrder} onChange={handleChange('tanggalOrder')} required /></label>
-                    <label className="sp-field"><span className="sp-label">Tanggal Dibutuhkan *</span><input className="sp-input" type="date" value={form.tanggalDibutuhkan} onChange={handleChange('tanggalDibutuhkan')} required /></label>
-                    <label className="sp-field"><span className="sp-label">Harga Satuan (Rp)</span><input className="sp-input" type="number" min="0" value={form.hargaSatuan} onChange={handleChange('hargaSatuan')} /></label>
-                    <label className="sp-field sp-fieldFull"><span className="sp-label">Catatan</span><textarea className="sp-textarea" rows={3} value={form.catatan} onChange={handleChange('catatan')} /></label>
+                    <label className="sp-field"><span className="sp-label">Tanggal Order *</span><input id="input-tanggal-order" className="sp-input" type="date" value={form.tanggalOrder} onChange={handleChange('tanggalOrder')} required /></label>
+                    <label className="sp-field"><span className="sp-label">Tanggal Dibutuhkan *</span><input id="input-tanggal-dibutuhkan" className="sp-input" type="date" value={form.tanggalDibutuhkan} onChange={handleChange('tanggalDibutuhkan')} required /></label>
+                    <label className="sp-field"><span className="sp-label">Harga Satuan (Rp)</span><input id="input-harga-satuan-farm" className="sp-input" type="number" min="0" value={form.hargaSatuan} onChange={handleChange('hargaSatuan')} /></label>
+                    <label className="sp-field sp-fieldFull"><span className="sp-label">Catatan</span><textarea id="textarea-catatan-farm" className="sp-textarea" rows={3} value={form.catatan} onChange={handleChange('catatan')} /></label>
                 </form>
             </Modal>
 
@@ -471,10 +503,10 @@ export default function Orders() {
                 </div>
             }>
                 <form id="terima-form" className="sp-formGrid" onSubmit={handleTerima}>
-                    <label className="sp-field"><span className="sp-label">Petugas Penerima</span><input className="sp-input" value={terimaForm.penerimaOrder} onChange={handleTerimaChange('penerimaOrder')} /></label>
-                    <label className="sp-field"><span className="sp-label">Jumlah Ayam Diterima</span><input className="sp-input" type="number" value={terimaForm.jumlahDiterima} onChange={handleTerimaChange('jumlahDiterima')} /></label>
-                    <label className="sp-field"><span className="sp-label">Tanggal Masuk Fasilitas</span><input className="sp-input" type="date" value={terimaForm.tanggalDiterima} onChange={handleTerimaChange('tanggalDiterima')} /></label>
-                    <label className="sp-field"><span className="sp-label">Kondisi (QC)</span><input className="sp-input" value={terimaForm.kondisiTerima} onChange={handleTerimaChange('kondisiTerima')} placeholder="Sehat / Baik" /></label>
+                    <label className="sp-field"><span className="sp-label">Petugas Penerima</span><input id="input-terima-petugas" className="sp-input" value={terimaForm.penerimaOrder} onChange={handleTerimaChange('penerimaOrder')} /></label>
+                    <label className="sp-field"><span className="sp-label">Jumlah Ayam Diterima</span><input id="input-terima-jumlah" className="sp-input" type="number" value={terimaForm.jumlahDiterima} onChange={handleTerimaChange('jumlahDiterima')} /></label>
+                    <label className="sp-field"><span className="sp-label">Tanggal Masuk Fasilitas</span><input id="input-terima-tanggal" className="sp-input" type="date" value={terimaForm.tanggalDiterima} onChange={handleTerimaChange('tanggalDiterima')} /></label>
+                    <label className="sp-field"><span className="sp-label">Kondisi (QC)</span><input id="input-terima-kondisi" className="sp-input" value={terimaForm.kondisiTerima} onChange={handleTerimaChange('kondisiTerima')} placeholder="Sehat / Baik" /></label>
                 </form>
             </Modal>
         </div>

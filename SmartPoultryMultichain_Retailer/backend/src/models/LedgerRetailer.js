@@ -12,6 +12,7 @@ const LedgerRetailer = sequelize.define('LedgerRetailer', {
     TipeBlock: {
         type: DataTypes.ENUM(
             'RECEIVE_FROM_COURIER',
+            'RECEIVE_FROM_PROCESSOR',
             'NOTA_PENERIMAAN',
             'STOCK_IN',
             'SALE_RECORDED',

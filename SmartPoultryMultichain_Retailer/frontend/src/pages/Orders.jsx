@@ -160,13 +160,13 @@ export default function Orders() {
                     </div>
 
                     <div className="sp-formGrid">
-                        <label className="sp-field"><span className="sp-label">Nama Produk</span><input className="sp-input" value={form.namaProduk} onChange={handleChange('namaProduk')} required placeholder="Ayam Potong, Fillet, dll" /></label>
-                        <label className="sp-field"><span className="sp-label">Jenis Produk</span><input className="sp-input" value={form.jenisProduk} onChange={handleChange('jenisProduk')} required placeholder="Ayam Utuh, Paha, Dada, dll" /></label>
-                        <label className="sp-field"><span className="sp-label">Jumlah</span><input className="sp-input" type="number" value={form.jumlahPesanan} onChange={handleChange('jumlahPesanan')} required min="1" /></label>
-                        <label className="sp-field"><span className="sp-label">Satuan</span><select className="sp-input" value={form.satuan} onChange={handleChange('satuan')}><option>KG</option><option>PCS</option><option>PACK</option><option>BOX</option></select></label>
-                        <label className="sp-field"><span className="sp-label">Harga Satuan</span><input className="sp-input" type="number" value={form.hargaSatuan} onChange={handleChange('hargaSatuan')} /></label>
-                        <label className="sp-field"><span className="sp-label">Tgl Dibutuhkan</span><input className="sp-input" type="date" value={form.tanggalDibutuhkan} onChange={handleChange('tanggalDibutuhkan')} required /></label>
-                        <label className="sp-field sp-fieldFull"><span className="sp-label">Catatan</span><textarea className="sp-textarea" value={form.catatan} onChange={handleChange('catatan')} /></label>
+                        <label className="sp-field"><span className="sp-label">Nama Produk</span><input id="input-nama-produk" className="sp-input" value={form.namaProduk} onChange={handleChange('namaProduk')} required placeholder="Ayam Potong, Fillet, dll" /></label>
+                        <label className="sp-field"><span className="sp-label">Jenis Produk</span><input id="input-jenis-produk" className="sp-input" value={form.jenisProduk} onChange={handleChange('jenisProduk')} required placeholder="Ayam Utuh, Paha, Dada, dll" /></label>
+                        <label className="sp-field"><span className="sp-label">Jumlah</span><input id="input-jumlah-pesanan" className="sp-input" type="number" value={form.jumlahPesanan} onChange={handleChange('jumlahPesanan')} required min="1" /></label>
+                        <label className="sp-field"><span className="sp-label">Satuan</span><select id="select-satuan" className="sp-input" value={form.satuan} onChange={handleChange('satuan')}><option>KG</option><option>PCS</option><option>PACK</option><option>BOX</option></select></label>
+                        <label className="sp-field"><span className="sp-label">Harga Satuan</span><input id="input-harga-satuan" className="sp-input" type="number" value={form.hargaSatuan} onChange={handleChange('hargaSatuan')} /></label>
+                        <label className="sp-field"><span className="sp-label">Tgl Dibutuhkan</span><input id="input-tanggal-dibutuhkan" className="sp-input" type="date" value={form.tanggalDibutuhkan} onChange={handleChange('tanggalDibutuhkan')} required /></label>
+                        <label className="sp-field sp-fieldFull"><span className="sp-label">Catatan</span><textarea id="textarea-catatan" className="sp-textarea" value={form.catatan} onChange={handleChange('catatan')} /></label>
                     </div>
                     <button className="sp-btn" type="submit" disabled={loading} style={{ marginTop: 12 }}>{loading ? 'Menyimpan...' : 'Simpan Order'}</button>
                 </form>

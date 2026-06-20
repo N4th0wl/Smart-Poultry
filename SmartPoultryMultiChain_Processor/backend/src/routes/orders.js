@@ -96,15 +96,50 @@ router.put('/retailer-orders/:id/confirm', authMiddleware, adminOnly, async (req
         const retConn = getRetailerConnection();
         const { id } = req.params;
 
+        // First check current status
+        const [currentOrder] = await retConn.query(
+            `SELECT IdOrder, KodeOrder, StatusOrder FROM orders WHERE IdOrder = :id LIMIT 1`,
+            { type: Sequelize.QueryTypes.SELECT, replacements: { id } }
+        );
+
+        if (!currentOrder) {
+            return res.status(404).json({ message: 'Pesanan Retailer tidak ditemukan.' });
+        }
+
+        if (!['PENDING', 'CONFIRMED'].includes(currentOrder.StatusOrder)) {
+            return res.status(400).json({ 
+                message: `Pesanan dengan status '${currentOrder.StatusOrder}' tidak dapat dikonfirmasi.` 
+            });
+        }
+
+        // PENDING -> CONFIRMED (processor acknowledges the order)
         await retConn.query(
-            `UPDATE orders SET StatusOrder = 'DIPROSES', UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder = 'PENDING'`,
+            `UPDATE orders SET StatusOrder = 'CONFIRMED', UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder = 'PENDING'`,
             { type: Sequelize.QueryTypes.UPDATE, replacements: { id } }
         );
 
-        res.json({ message: 'Pesanan Retailer dikonfirmasi. Status diubah ke DIPROSES.' });
+        res.json({ message: 'Pesanan Retailer dikonfirmasi. Status diubah ke CONFIRMED.' });
     } catch (error) {
         console.error('Confirm retailer order error:', error);
         res.status(500).json({ message: 'Gagal mengkonfirmasi pesanan retailer.' });
+    }
+});
+
+// PUT /api/orders/retailer-orders/:id/proses - Mark Retailer order as DIPROSES (in processing)
+router.put('/retailer-orders/:id/proses', authMiddleware, adminOnly, async (req, res) => {
+    try {
+        const retConn = getRetailerConnection();
+        const { id } = req.params;
+
+        await retConn.query(
+            `UPDATE orders SET StatusOrder = 'DIPROSES', UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder IN ('PENDING', 'CONFIRMED')`,
+            { type: Sequelize.QueryTypes.UPDATE, replacements: { id } }
+        );
+
+        res.json({ message: 'Pesanan Retailer ditandai sebagai DIPROSES.' });
+    } catch (error) {
+        console.error('Mark retailer order as diproses error:', error);
+        res.status(500).json({ message: 'Gagal mengupdate status pesanan retailer ke DIPROSES.' });
     }
 });
 
@@ -115,7 +150,7 @@ router.put('/retailer-orders/:id/dikirim', authMiddleware, adminOnly, async (req
         const { id } = req.params;
 
         await retConn.query(
-            `UPDATE orders SET StatusOrder = 'DIKIRIM', UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder IN ('PENDING', 'DIPROSES')`,
+            `UPDATE orders SET StatusOrder = 'DIKIRIM', UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES')`,
             { type: Sequelize.QueryTypes.UPDATE, replacements: { id } }
         );
 
@@ -123,6 +158,25 @@ router.put('/retailer-orders/:id/dikirim', authMiddleware, adminOnly, async (req
     } catch (error) {
         console.error('Mark retailer order as dikirim error:', error);
         res.status(500).json({ message: 'Gagal mengupdate status pesanan retailer.' });
+    }
+});
+
+// PUT /api/orders/retailer-orders/:id/tolak - Reject a Retailer order
+router.put('/retailer-orders/:id/tolak', authMiddleware, adminOnly, async (req, res) => {
+    try {
+        const retConn = getRetailerConnection();
+        const { id } = req.params;
+        const { alasan } = req.body;
+
+        await retConn.query(
+            `UPDATE orders SET StatusOrder = 'DITOLAK', Catatan = CONCAT(COALESCE(Catatan,''), :alasan), UpdatedAt = NOW() WHERE IdOrder = :id AND StatusOrder IN ('PENDING', 'CONFIRMED')`,
+            { type: Sequelize.QueryTypes.UPDATE, replacements: { id, alasan: alasan ? ` [Ditolak: ${alasan}]` : ' [Ditolak oleh Processor]' } }
+        );
+
+        res.json({ message: 'Pesanan Retailer ditolak.' });
+    } catch (error) {
+        console.error('Reject retailer order error:', error);
+        res.status(500).json({ message: 'Gagal menolak pesanan retailer.' });
     }
 });
 

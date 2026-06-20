@@ -19,7 +19,25 @@ export default function GudangPage() {
             setItems(g.data.data); setOrders(o.data.data.filter(x => x.StatusOrder === 'DITERIMA' || x.StatusOrder === 'SELESAI'))
         } catch { }
     }
-    const hc = (f) => (e) => setForm(p => ({ ...p, [f]: e.target.value }))
+    const hc = (f) => (e) => {
+        const val = e.target.value;
+        if (f === 'idOrder' && val) {
+            const selected = orders.find(o => String(o.IdOrder) === String(val));
+            if (selected) {
+                setForm(p => ({
+                    ...p,
+                    idOrder: val,
+                    namaProduk: selected.NamaProduk || '',
+                    jenisProduk: selected.JenisProduk || '',
+                    jumlahMasuk: String(selected.JumlahPesanan || ''),
+                    satuan: selected.Satuan || 'KG',
+                    hargaJual: String(selected.HargaSatuan || 0)
+                }));
+                return;
+            }
+        }
+        setForm(p => ({ ...p, [f]: val }));
+    }
     async function onSubmit(e) {
         e.preventDefault(); setLoading(true)
         try {

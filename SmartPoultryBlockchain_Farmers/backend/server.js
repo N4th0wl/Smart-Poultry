@@ -31,6 +31,11 @@ app.use(cors({
       return callback(null, true);
     }
     
+    // Allow VS Code Dev Tunnels (*.devtunnels.ms)
+    if (origin.endsWith('.devtunnels.ms')) {
+      return callback(null, true);
+    }
+    
     // Check against allowed origins from CLIENT_ORIGIN env (comma-separated)
     const allowedOrigins = (process.env.CLIENT_ORIGIN || '').split(',').map(o => o.trim()).filter(Boolean);
     if (allowedOrigins.includes(origin)) {

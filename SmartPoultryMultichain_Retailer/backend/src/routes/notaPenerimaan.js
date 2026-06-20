@@ -14,9 +14,11 @@ router.get('/', authMiddleware, async (req, res) => {
             const kurirConn = getKurirConnection();
             if (kurirConn) {
                 const sql = `
-                    SELECT p.KodePengiriman, p.UpstreamCycleId, p.AsalPengirim, n.NamaPenerima, n.TanggalSampai, n.KondisiBarang, n.Keterangan
+                    SELECT p.KodePengiriman, p.UpstreamCycleId, p.AsalPengirim, n.NamaPenerima, n.TanggalSampai, n.KondisiBarang, n.Keterangan,
+                           bi.LatestBlockHash AS KurirLastBlockHash
                     FROM pengiriman p
                     JOIN notapengirimankurir n ON p.KodePengiriman = n.KodePengiriman
+                    LEFT JOIN blockchainidentity bi ON p.KodePengiriman = bi.KodePengiriman
                     WHERE p.TipePengiriman = 'PROCESSOR_TO_RETAILER' 
                     AND p.StatusPengiriman = 'TERKIRIM'
                 `;
@@ -32,7 +34,7 @@ router.get('/', authMiddleware, async (req, res) => {
                         const order = await Order.findOne({
                             where: { 
                                 IdRetailer: req.user.idRetailer,
-                                StatusOrder: { [Op.in]: ['PENDING', 'DIPROSES', 'DIKIRIM'] }
+                                StatusOrder: { [Op.in]: ['PENDING', 'CONFIRMED', 'DIPROSES', 'DIKIRIM'] }
                             },
                             order: [['CreatedAt', 'ASC']]
                         });
@@ -40,6 +42,7 @@ router.get('/', authMiddleware, async (req, res) => {
                         if (order) {
                             const t = await sequelize.transaction();
                             try {
+                                const { generateKodeIdentity } = require('../utils/codeGenerator');
                                 const kodeNota = await generateKodeNotaPenerimaan(sequelize, t);
                                 
                                 let kondisi = 'BAIK';
@@ -67,25 +70,62 @@ router.get('/', authMiddleware, async (req, res) => {
                                     CatatanPenerimaan: 'Otomatis tersinkronisasi dari Kurir (' + (delivery.Keterangan || 'Terkirim') + ')'
                                 }, { transaction: t });
 
-                                const identity = await BlockchainIdentity.findOne({ where: { IdOrder: order.IdOrder }, transaction: t });
-                                if (identity) {
-                                    const kodeBlock = await generateKodeBlock(sequelize, t);
-                                    await blockchain.createNotaPenerimaanBlock(sequelize, {
+                                let identity = await BlockchainIdentity.findOne({ where: { IdOrder: order.IdOrder }, transaction: t });
+                                if (!identity) {
+                                    const kodeIdentity = await generateKodeIdentity(sequelize, t);
+                                    const kurirLastBlockHash = delivery.KurirLastBlockHash;
+                                    const genesisPrevHash = kurirLastBlockHash || blockchain.GENESIS_PREV_HASH;
+                                    const genesisHash = blockchain.generateHash(0, genesisPrevHash, 'RECEIVE_FROM_COURIER', {}, new Date().toISOString(), 0);
+
+                                    identity = await BlockchainIdentity.create({
+                                        KodeIdentity: kodeIdentity,
+                                        IdOrder: order.IdOrder,
+                                        IdRetailer: req.user.idRetailer,
+                                        KodeProcessor: null,
+                                        KodeOrderProcessor: null,
+                                        ProcessorLastBlockHash: null,
+                                        KodePengirimanKurir: delivery.KodePengiriman || null,
+                                        KurirLastBlockHash: kurirLastBlockHash || null,
+                                        GenesisHash: genesisHash,
+                                        LatestBlockHash: genesisHash,
+                                        TotalBlocks: 0,
+                                        StatusChain: 'ACTIVE',
+                                    }, { transaction: t });
+
+                                    const rxBlock = await generateKodeBlock(sequelize, t);
+                                    await blockchain.createReceiveFromCourierBlock(sequelize, {
                                         idIdentity: identity.IdIdentity,
                                         idOrder: order.IdOrder,
-                                        kodeBlock,
-                                        kodeNotaPenerimaan: kodeNota,
-                                        kodeNotaPengirimanKurir: delivery.KodePengiriman,
-                                        namaPengirim: delivery.AsalPengirim,
-                                        namaPenerima: delivery.NamaPenerima,
-                                        jumlahDikirim: order.JumlahPesanan,
+                                        kodeBlock: rxBlock,
+                                        kodeOrder: order.KodeOrder,
+                                        namaProcessor: order.NamaProcessor,
+                                        namaProduk: order.NamaProduk,
                                         jumlahDiterima: order.JumlahPesanan - jumlahRusak,
-                                        jumlahRusak: jumlahRusak,
-                                        kondisiBarang: kondisi,
-                                        tanggalPenerimaan: delivery.TanggalSampai || new Date().toISOString().split('T')[0],
+                                        penerimaOrder: delivery.NamaPenerima || 'Sistem Penerimaan Otomatis',
+                                        tanggalDiterima: delivery.TanggalSampai || new Date().toISOString().split('T')[0],
+                                        kondisiTerima: kondisi,
+                                        kodePengirimanKurir: delivery.KodePengiriman || null,
+                                        kurirLastBlockHash: kurirLastBlockHash || null,
                                         transaction: t
                                     });
                                 }
+
+                                const kodeBlock = await generateKodeBlock(sequelize, t);
+                                await blockchain.createNotaPenerimaanBlock(sequelize, {
+                                    idIdentity: identity.IdIdentity,
+                                    idOrder: order.IdOrder,
+                                    kodeBlock,
+                                    kodeNotaPenerimaan: kodeNota,
+                                    kodeNotaPengirimanKurir: delivery.KodePengiriman,
+                                    namaPengirim: delivery.AsalPengirim,
+                                    namaPenerima: delivery.NamaPenerima,
+                                    jumlahDikirim: order.JumlahPesanan,
+                                    jumlahDiterima: order.JumlahPesanan - jumlahRusak,
+                                    jumlahRusak: jumlahRusak,
+                                    kondisiBarang: kondisi,
+                                    tanggalPenerimaan: delivery.TanggalSampai || new Date().toISOString().split('T')[0],
+                                    transaction: t
+                                });
 
                                 await order.update({ StatusOrder: 'SELESAI' }, { transaction: t });
                                 await t.commit();

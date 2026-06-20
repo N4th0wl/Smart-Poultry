@@ -1,17 +1,31 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Tunnel backend URL (VS Code Dev Tunnels / devtunnels.ms)
+// Set VITE_BACKEND_URL env variable to override, otherwise falls back to localhost
+const backendTarget = process.env.VITE_BACKEND_URL || 'http://localhost:5003'
+
 export default defineConfig({
     plugins: [react()],
     server: {
         host: '0.0.0.0',
         port: 5176,
-        allowedHosts: 'all',
+        // Allow all hosts including devtunnel domains
+        allowedHosts: [
+            'localhost',
+            '127.0.0.1',
+            'lb1zncgn-5176.asse.devtunnels.ms',
+            '.devtunnels.ms',
+        ],
         proxy: {
             '/api': {
-                target: 'http://localhost:5003',
+                target: backendTarget,
                 changeOrigin: true,
                 secure: false,
+                // Forward the original host header so tunnel works correctly
+                headers: {
+                    'x-forwarded-host': 'lb1zncgn-5003.asse.devtunnels.ms',
+                },
             },
         },
     },

@@ -31,8 +31,9 @@ router.get('/retailers', authMiddleware, async (req, res) => {
         if (!retailerConn) {
             return res.json({ data: [] });
         }
-        const [retailers] = await retailerConn.query(
-            'SELECT IdRetailer, KodeRetailer, NamaRetailer, AlamatRetailer, KontakRetailer FROM retailer ORDER BY NamaRetailer'
+        const retailers = await retailerConn.query(
+            'SELECT IdRetailer, KodeRetailer, NamaRetailer, AlamatRetailer, KontakRetailer FROM retailer ORDER BY NamaRetailer',
+            { type: Sequelize.QueryTypes.SELECT }
         );
         res.json({ data: retailers });
     } catch (error) {
@@ -78,7 +79,7 @@ router.get('/kurir-tracking', authMiddleware, async (req, res) => {
              LEFT JOIN NotaPengirimanKurir npk ON npk.KodePengiriman = p.KodePengiriman
              WHERE p.TipePengiriman = 'PROCESSOR_TO_RETAILER'
                AND p.ReferensiEksternal IS NOT NULL
-             ORDER BY p.createdAt DESC`,
+             ORDER BY p.KodePengiriman DESC`,
             { type: Sequelize.QueryTypes.SELECT }
         );
 
@@ -181,7 +182,7 @@ router.post('/', authMiddleware, adminOnly, async (req, res) => {
                     `SELECT o.IdOrder, o.KodeOrder FROM orders o
                      LEFT JOIN retailer r ON o.IdRetailer = r.IdRetailer
                      WHERE r.NamaRetailer = :namaRetailer
-                       AND o.StatusOrder IN ('PENDING', 'DIPROSES')
+                       AND o.StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES')
                      ORDER BY o.CreatedAt ASC LIMIT 1`,
                     { type: Sequelize.QueryTypes.SELECT, replacements: { namaRetailer: recipientName } }
                 );

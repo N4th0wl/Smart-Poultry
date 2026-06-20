@@ -89,7 +89,6 @@ function DashboardPanenPengiriman() {
   const shippedCount = useMemo(() => orders.filter(o => ['DIKIRIM', 'DITERIMA', 'SELESAI'].includes(o.StatusOrder)).length, [orders])
 
   const handleConfirm = async (order) => {
-    if (!confirm(`Konfirmasi pesanan ${order.KodeOrder}? Status akan diubah ke CONFIRMED.`)) return
     setConfirmLoading(true)
     try {
       await api.put(`/orders/processor-orders/${order.IdOrder}/confirm`)
@@ -492,23 +491,23 @@ function DashboardPanenPengiriman() {
         <form onSubmit={handlePanenSubmit} className="modal-form">
           <div className="form-group">
             <label>Kandang *</label>
-            <select value={panenForm.kodeKandang} onChange={(e) => setPanenForm({ ...panenForm, kodeKandang: e.target.value })} required disabled={!!editing}>
+            <select id="select-panen-kandang" value={panenForm.kodeKandang} onChange={(e) => setPanenForm({ ...panenForm, kodeKandang: e.target.value })} required disabled={!!editing}>
               <option value="">-- Pilih Kandang --</option>
               {kandangs.map(k => <option key={k.KodeKandang} value={k.KodeKandang}>{k.KodeKandang} ({k.NamaTim || '-'})</option>)}
             </select>
           </div>
           <div className="form-group">
             <label>Tanggal Panen *</label>
-            <input type="date" value={panenForm.tanggalPanen} onChange={(e) => setPanenForm({ ...panenForm, tanggalPanen: e.target.value })} required />
+            <input id="input-panen-tanggal" type="date" value={panenForm.tanggalPanen} onChange={(e) => setPanenForm({ ...panenForm, tanggalPanen: e.target.value })} required />
           </div>
           <div className="form-row">
             <div className="form-group">
               <label>Total Berat (kg)</label>
-              <input type="number" value={panenForm.totalBerat} onChange={(e) => setPanenForm({ ...panenForm, totalBerat: e.target.value })} min="0" step="0.1" placeholder="1500" />
+              <input id="input-panen-berat" type="number" value={panenForm.totalBerat} onChange={(e) => setPanenForm({ ...panenForm, totalBerat: e.target.value })} min="0" step="0.1" placeholder="1500" />
             </div>
             <div className="form-group">
               <label>Total Harga (Rp)</label>
-              <input type="number" value={panenForm.totalHarga} onChange={(e) => setPanenForm({ ...panenForm, totalHarga: e.target.value })} min="0" placeholder="25000000" />
+              <input id="input-panen-harga" type="number" value={panenForm.totalHarga} onChange={(e) => setPanenForm({ ...panenForm, totalHarga: e.target.value })} min="0" placeholder="25000000" />
             </div>
           </div>
           <div className="modal-actions">
@@ -524,14 +523,14 @@ function DashboardPanenPengiriman() {
           <div className="form-row">
             <div className="form-group">
               <label>Kandang *</label>
-              <select value={pengirimanForm.kodeKandang} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodeKandang: e.target.value, kodePanen: '' })} required disabled={!!editing}>
+              <select id="select-kirim-kandang" value={pengirimanForm.kodeKandang} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodeKandang: e.target.value, kodePanen: '' })} required disabled={!!editing}>
                 <option value="">-- Pilih Kandang --</option>
                 {kandangs.map(k => <option key={k.KodeKandang} value={k.KodeKandang}>{k.KodeKandang} ({k.NamaTim || '-'})</option>)}
               </select>
             </div>
             <div className="form-group">
               <label>Panen *</label>
-              <select value={pengirimanForm.kodePanen} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodePanen: e.target.value })} required disabled={!!editing}>
+              <select id="select-kirim-panen" value={pengirimanForm.kodePanen} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodePanen: e.target.value })} required disabled={!!editing}>
                 <option value="">-- Pilih Data Panen --</option>
                 {getPanensForKandang().map(p => <option key={p.KodePanen} value={p.KodePanen}>{p.KodePanen} - {formatDate(p.TanggalPanen)}</option>)}
               </select>
@@ -540,14 +539,14 @@ function DashboardPanenPengiriman() {
           <div className="form-row">
             <div className="form-group">
               <label>Staf / PJ *</label>
-              <select value={pengirimanForm.kodeStaf} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodeStaf: e.target.value })} required>
+              <select id="select-kirim-staf" value={pengirimanForm.kodeStaf} onChange={(e) => setPengirimanForm({ ...pengirimanForm, kodeStaf: e.target.value })} required>
                 <option value="">-- Pilih Staf --</option>
                 {staffs.map(s => <option key={s.KodeStaf} value={s.KodeStaf}>{s.NamaStaf}</option>)}
               </select>
             </div>
             <div className="form-group">
               <label>Tanggal Kirim *</label>
-              <input type="date" value={pengirimanForm.tanggalPengiriman} onChange={(e) => setPengirimanForm({ ...pengirimanForm, tanggalPengiriman: e.target.value })} required />
+              <input id="input-kirim-tanggal" type="date" value={pengirimanForm.tanggalPengiriman} onChange={(e) => setPengirimanForm({ ...pengirimanForm, tanggalPengiriman: e.target.value })} required />
             </div>
           </div>
           <div className="form-group" style={{ background: 'rgba(59, 130, 246, 0.08)', padding: '12px 16px', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>

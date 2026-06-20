@@ -61,7 +61,7 @@ router.get('/incoming', authMiddleware, async (req, res) => {
             );
 
             for (const ship of farmShipments) {
-                if (!existingRefs.includes(ship.KodePengiriman) && !existingKodes.includes(ship.KodePengiriman)) {
+                if (!existingRefs.includes(ship.KodePengiriman)) {
                     incoming.push({
                         id: ship.KodePengiriman,
                         tipePengiriman: 'FARM_TO_PROCESSOR',
@@ -88,13 +88,13 @@ router.get('/incoming', authMiddleware, async (req, res) => {
                  LEFT JOIN produksi pr ON pg.IdProduksi = pr.IdProduksi
                  LEFT JOIN orders o ON pr.IdOrder = o.IdOrder
                  LEFT JOIN processor proc ON o.IdProcessor = proc.IdProcessor
-                 LEFT JOIN blockchainidentity bi ON bi.IdOrder = o.IdOrder AND bi.StatusChain IN ('ACTIVE', 'COMPLETED')
+                 LEFT JOIN blockchainidentity bi ON bi.IdOrder = o.IdOrder AND bi.StatusChain IN ('ACTIVE', 'COMPLETED', 'TRANSFERRED')
                  WHERE pg.StatusPengiriman IN ('DISIAPKAN', 'DIKIRIM')`,
                 { type: Sequelize.QueryTypes.SELECT }
             );
 
             for (const ship of procShipments) {
-                if (!existingRefs.includes(ship.KodePengiriman) && !existingKodes.includes(ship.KodePengiriman)) {
+                if (!existingRefs.includes(ship.KodePengiriman)) {
                     incoming.push({
                         id: ship.KodePengiriman,
                         tipePengiriman: 'PROCESSOR_TO_RETAILER',
@@ -221,15 +221,34 @@ router.post('/import', authMiddleware, async (req, res) => {
             }
 
             // Also update Retailer's order status to DIKIRIM so they know it is in transit
+            // Use upstreamCycleId (IdOrder from Processor) to find the exact Retailer order
             try {
                 const retConn = getRetailerConnection();
-                const [retOrder] = await retConn.query(
-                    `SELECT o.IdOrder, o.KodeOrder FROM orders o
-                     LEFT JOIN retailer r ON o.IdRetailer = r.IdRetailer
-                     WHERE r.NamaRetailer = :namaRetailer AND o.StatusOrder IN ('PENDING', 'DIPROSES')
-                     ORDER BY o.CreatedAt ASC LIMIT 1`,
-                    { type: Sequelize.QueryTypes.SELECT, replacements: { namaRetailer: tujuanPenerima } }
-                );
+                let retOrder = null;
+
+                // Try to find by Processor order reference in Catatan (most accurate)
+                if (upstreamCycleId) {
+                    const [byRef] = await retConn.query(
+                        `SELECT o.IdOrder, o.KodeOrder FROM orders o
+                         WHERE o.StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES')
+                         AND o.Catatan LIKE :refSearch
+                         ORDER BY o.CreatedAt DESC LIMIT 1`,
+                        { type: Sequelize.QueryTypes.SELECT, replacements: { refSearch: `%${upstreamCycleId}%` } }
+                    );
+                    retOrder = byRef;
+                }
+
+                // Fallback: match by retailer name
+                if (!retOrder) {
+                    const [byName] = await retConn.query(
+                        `SELECT o.IdOrder, o.KodeOrder FROM orders o
+                         LEFT JOIN retailer r ON o.IdRetailer = r.IdRetailer
+                         WHERE r.NamaRetailer = :namaRetailer AND o.StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES')
+                         ORDER BY o.CreatedAt ASC LIMIT 1`,
+                        { type: Sequelize.QueryTypes.SELECT, replacements: { namaRetailer: tujuanPenerima } }
+                    );
+                    retOrder = byName;
+                }
 
                 if (retOrder) {
                     await retConn.query(
@@ -626,16 +645,34 @@ router.post('/:id/nota', authMiddleware, async (req, res) => {
             if (shipment.ReferensiEksternal) {
                 try {
                     const retConn = getRetailerConnection();
-                    // Find the Retailer's order linked to this delivery
-                    const [retOrder] = await retConn.query(
-                        `SELECT o.IdOrder, o.KodeOrder, o.StatusOrder
-                         FROM orders o
-                         LEFT JOIN retailer r ON o.IdRetailer = r.IdRetailer
-                         WHERE r.NamaRetailer = :namaRetailer
-                           AND o.StatusOrder IN ('PENDING', 'DIPROSES', 'DIKIRIM')
-                         ORDER BY o.CreatedAt ASC LIMIT 1`,
-                        { type: Sequelize.QueryTypes.SELECT, replacements: { namaRetailer: shipment.TujuanPenerima } }
-                    );
+                    let retOrder = null;
+
+                    // Try to find by UpstreamCycleId (Processor order reference in Catatan — most accurate)
+                    if (shipment.UpstreamCycleId) {
+                        const [byRef] = await retConn.query(
+                            `SELECT o.IdOrder, o.KodeOrder, o.StatusOrder
+                             FROM orders o
+                             WHERE o.StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES', 'DIKIRIM')
+                             AND o.Catatan LIKE :refSearch
+                             ORDER BY o.CreatedAt DESC LIMIT 1`,
+                            { type: Sequelize.QueryTypes.SELECT, replacements: { refSearch: `%${shipment.UpstreamCycleId}%` } }
+                        );
+                        retOrder = byRef;
+                    }
+
+                    // Fallback: find by retailer name (TujuanPenerima)
+                    if (!retOrder) {
+                        const [byName] = await retConn.query(
+                            `SELECT o.IdOrder, o.KodeOrder, o.StatusOrder
+                             FROM orders o
+                             LEFT JOIN retailer r ON o.IdRetailer = r.IdRetailer
+                             WHERE r.NamaRetailer = :namaRetailer
+                               AND o.StatusOrder IN ('PENDING', 'CONFIRMED', 'DIPROSES', 'DIKIRIM')
+                             ORDER BY o.CreatedAt ASC LIMIT 1`,
+                            { type: Sequelize.QueryTypes.SELECT, replacements: { namaRetailer: shipment.TujuanPenerima } }
+                        );
+                        retOrder = byName;
+                    }
 
                     if (retOrder) {
                         const retStatus = shipment.StatusPengiriman === 'GAGAL' ? 'GAGAL' : 'DITERIMA';

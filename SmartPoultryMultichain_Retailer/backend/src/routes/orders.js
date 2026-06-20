@@ -4,6 +4,8 @@ const { Order, NotaPenerimaan, Retailer, BlockchainIdentity, sequelize } = requi
 const { generateKodeOrder, generateKodeIdentity, generateKodeBlock } = require('../utils/codeGenerator');
 const blockchain = require('../utils/blockchain');
 const { authMiddleware } = require('../middlewares/auth');
+const { getProcessorConnection } = require('../config/crossChainDatabase');
+const { Sequelize } = require('sequelize');
 
 // GET /api/orders — list all orders for user's retailer
 router.get('/', authMiddleware, async (req, res) => {
@@ -52,6 +54,7 @@ router.post('/', authMiddleware, async (req, res) => {
 
         const kodeOrder = await generateKodeOrder(sequelize, t);
         const totalHarga = (jumlahPesanan || 0) * (hargaSatuan || 0);
+        const tanggalOrder = new Date().toISOString().split('T')[0];
 
         const order = await Order.create({
             KodeOrder: kodeOrder,
@@ -63,7 +66,7 @@ router.post('/', authMiddleware, async (req, res) => {
             JenisProduk: jenisProduk,
             JumlahPesanan: jumlahPesanan,
             Satuan: satuan || 'KG',
-            TanggalOrder: new Date().toISOString().split('T')[0],
+            TanggalOrder: tanggalOrder,
             TanggalDibutuhkan: tanggalDibutuhkan,
             HargaSatuan: hargaSatuan || 0,
             TotalHarga: totalHarga,
@@ -73,6 +76,48 @@ router.post('/', authMiddleware, async (req, res) => {
         }, { transaction: t });
 
         await t.commit();
+
+        // (Non-blocking) Notify Processor DB by inserting a cross-chain order reference
+        try {
+            const retailer = await Retailer.findByPk(req.user.idRetailer);
+            const procConn = getProcessorConnection();
+            // Check if processor has existing order for this retailer order
+            const [existingProcOrder] = await procConn.query(
+                `SELECT IdOrder FROM orders WHERE Catatan LIKE :kodeSearch LIMIT 1`,
+                { type: Sequelize.QueryTypes.SELECT, replacements: { kodeSearch: `%${kodeOrder}%` } }
+            );
+            if (!existingProcOrder) {
+                await procConn.query(
+                    `INSERT INTO orders 
+                     (KodeOrder, NamaPeternakan, AlamatPeternakan, JenisAyam, JumlahPesanan, Satuan, 
+                      TanggalOrder, TanggalDibutuhkan, HargaSatuan, TotalHarga, StatusOrder, Catatan, CreatedAt, UpdatedAt)
+                     SELECT CONCAT('RET-', LPAD((SELECT COALESCE(MAX(IdOrder),0)+1 FROM orders o2), 6, '0')),
+                            :namaRetailer, :alamatRetailer, :jenisProduk, :jumlahPesanan, :satuan,
+                            :tanggalOrder, :tanggalDibutuhkan, :hargaSatuan, :totalHarga, 'PENDING',
+                            CONCAT('Order dari Retailer: ', :kodeOrder, ' \u2014 ', :namaRetailer),
+                            NOW(), NOW()`,
+                    {
+                        type: Sequelize.QueryTypes.INSERT,
+                        replacements: {
+                            namaRetailer: retailer?.NamaRetailer || 'Retailer',
+                            alamatRetailer: retailer?.AlamatRetailer || '',
+                            jenisProduk: namaProduk,
+                            jumlahPesanan,
+                            satuan: satuan || 'KG',
+                            tanggalOrder,
+                            tanggalDibutuhkan,
+                            hargaSatuan: hargaSatuan || 0,
+                            totalHarga,
+                            kodeOrder
+                        }
+                    }
+                );
+                console.log(`[Retailer Order] Notified Processor about new order ${kodeOrder}`);
+            }
+        } catch (crossErr) {
+            console.warn('[Retailer Order] Failed to notify Processor (non-blocking):', crossErr.message);
+        }
+
         res.status(201).json({ message: 'Order berhasil dibuat.', data: order });
     } catch (error) {
         await t.rollback();
@@ -108,7 +153,6 @@ router.put('/:id/terima', authMiddleware, async (req, res) => {
         const kodeIdentity = await generateKodeIdentity(sequelize, t);
 
         // Use Kurir Leg 2's last block hash as genesis PreviousHash for cross-chain continuity
-        // Only the very first node (Peternakan) starts from 000...000
         const genesisPrevHash = kurirLastBlockHash || blockchain.GENESIS_PREV_HASH;
         const genesisHash = blockchain.generateHash(0, genesisPrevHash, 'RECEIVE_FROM_COURIER', {}, new Date().toISOString(), 0);
 
@@ -117,6 +161,8 @@ router.put('/:id/terima', authMiddleware, async (req, res) => {
             IdOrder: order.IdOrder,
             IdRetailer: req.user.idRetailer,
             KodeProcessor: null,
+            KodeOrderProcessor: null,
+            ProcessorLastBlockHash: null,
             KodePengirimanKurir: kodePengirimanKurir || null,
             KurirLastBlockHash: kurirLastBlockHash || null,
             GenesisHash: genesisHash,
